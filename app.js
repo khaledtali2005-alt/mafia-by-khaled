@@ -1,5 +1,8 @@
 /* MAFIA — By Khaled. Configure Supabase in CONFIG below. */
-const CONFIG = { SUPABASE_URL: 'https://metsbmfkvbvbtjwpnsse.supabase.co/rest/v1/', SUPABASE_ANON_KEY: 'sb_publishable_y_EwTZwm5jttoH5iRra9Rg__R_EDMQP' };
+const CONFIG = {
+  SUPABASE_URL: 'https://YOUR-PROJECT.supabase.co',
+  SUPABASE_ANON_KEY: 'sb_publishable_YOUR_KEY'
+};
 const $ = (id) => document.getElementById(id);
 const defaultRoles = [
   {key:'mafia',name:'مافيا',english:'MAFIA',team:'mafia',icon:'♠',count:2,desc:'أنت من المافيا. تعاون مع فريقك دون أن ينكشف أمرك.'},
