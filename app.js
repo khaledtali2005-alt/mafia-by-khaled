@@ -1,6 +1,6 @@
 /* MAFIA — By Khaled. Configure Supabase in CONFIG below. */
 const CONFIG = {
-  SUPABASE_URL: 'https://metsbmfkvbvbtjwpnsse.supabase.co/rest/v1/',
+  SUPABASE_URL: 'https://metsbmfkvbvbtjwpnsse.supabase.co',
   SUPABASE_ANON_KEY: 'sb_publishable_y_EwTZwm5jttoH5iRra9Rg__R_EDMQP'
 };
 const $ = (id) => document.getElementById(id);
