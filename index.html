@@ -37,7 +37,7 @@
     </section>
     <section class="panel screen hidden" id="joinScreen">
       <button class="back-link" data-home>← رجوع</button><div class="section-head"><div><div class="eyebrow">JOIN THE GAME</div><h2>الانضمام إلى غرفة</h2><p>أدخل كود الغرفة واسمك للانضمام.</p></div><div class="head-icon">⌁</div></div>
-      <label class="field-label" for="roomCode">كود الغرفة</label><input id="roomCode" class="field code-input" maxlength="6" placeholder="مثلاً A7C9F2" />
+      <label class="field-label" for="roomCode">كود الغرفة</label><input id="roomCode" class="field code-input" maxlength="6" placeholder="مثلاً A7K9Q2" />
       <label class="field-label" for="playerName">اسم اللاعب</label><input id="playerName" class="field" maxlength="20" placeholder="اكتب اسمك" />
       <button class="btn btn-primary wide" id="enterRoom">دخول الغرفة <span>↗</span></button>
     </section>
@@ -50,9 +50,9 @@
       </div>
     </section>
     <section class="game screen hidden" id="gameScreen">
-      <div class="game-bar"><div><div class="eyebrow" id="phaseLabel">ROLE REVEAL</div><h2 id="phaseTitle">بطاقتك السرية</h2></div><div class="game-bar-actions"><div class="room-mini">ROOM <b id="miniCode">------</b></div><button class="btn btn-ghost btn-small" id="leaveGame">مغادرة</button></div></div>
+      <div class="game-bar"><div><div class="eyebrow" id="phaseLabel">ROLE REVEAL</div><h2 id="phaseTitle">بطاقتك السرية</h2></div><div class="game-bar-actions"><div class="room-mini">ROOM <b id="miniCode">------</b></div><button class="btn btn-ghost btn-small" id="leaveGame">← مغادرة</button></div></div>
       <div class="role-area" id="roleArea"><p class="role-hint">هذه البطاقة لك وحدك. تأكد أن لا أحد ينظر إلى شاشتك.</p><button class="playing-card back-card" id="revealCard"><span class="card-ornament">✦</span><span class="card-logo">M</span><strong>MAFIA</strong><small>THE CITY NEVER SLEEPS</small><i></i><b>BY KHALED</b><span class="tap-hint">اضغط لكشف بطاقتك</span></button><div id="revealedRole" class="playing-card face-card hidden"></div><button id="hideCard" class="btn btn-ghost hidden">إخفاء البطاقة</button></div>
-      <div class="host-game-controls hidden" id="hostGameControls"><div class="card-head"><h3>لوحة تحكم المضيف</h3><span class="eyebrow">PRIVATE</span></div><p class="subtle">أنت ترى الأدوار الكاملة. غيّر المرحلة أو أخرج لاعباً عند الحاجة.</p><div class="host-actions"><button class="btn btn-ghost" data-phase="night">🌙 بدء الليل</button><button class="btn btn-ghost" data-phase="day">☀️ بدء النهار</button><button class="btn btn-ghost" data-phase="ended">إنهاء اللعبة</button><button class="btn btn-primary" id="restartGame">↺ إعادة بدء اللعبة</button></div><p class="subtle">إعادة البدء بترجّع الكل لشاشة الانتظار بنفس كود الغرفة، وبتوزّع أدوار جديدة من إعدادات الأدوار.</p><div id="hostRoster" class="host-roster"></div></div>
+      <div class="host-game-controls hidden" id="hostGameControls"><div class="card-head"><h3>لوحة تحكم المضيف</h3><span class="eyebrow">PRIVATE</span></div><p class="subtle">أنت ترى الأدوار الكاملة. غيّر المرحلة أو أخرج لاعباً عند الحاجة.</p><div class="host-actions"><button class="btn btn-ghost" data-phase="night">🌙 بدء الليل</button><button class="btn btn-ghost" data-phase="day">☀️ بدء النهار</button><button class="btn btn-ghost" data-phase="ended">إنهاء اللعبة</button><button class="btn btn-ghost" id="restartGame">⟳ إعادة بدء اللعبة</button></div><div id="hostRoster" class="host-roster"></div></div>
       <div class="public-status"><span class="live-dot"></span><span id="publicPhase">اللعبة قيد التجهيز</span><span id="aliveCount"></span></div>
     </section>
     <div class="toast" id="toast" role="status"></div>

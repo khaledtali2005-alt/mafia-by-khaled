@@ -16,35 +16,10 @@ const defaultRoles = [
 
 let db = null;
 let current = null;
-let roles = loadRoleSettings();
+let roles = structuredClone(defaultRoles);
 let poller = null;
 let latestState = null;
-let lastErrorToast = {msg:'', at:0};
-
-function loadRoleSettings() {
-  try {
-    const saved = JSON.parse(localStorage.getItem('mafia-role-settings') || 'null');
-    if (Array.isArray(saved) && saved.length) {
-      const clean = saved
-        .filter(r => r && typeof r.name === 'string' && r.name.trim())
-        .map(r => ({
-          key: String(r.key || 'custom'),
-          name: String(r.name),
-          english: String(r.english || 'CUSTOM ROLE'),
-          team: ['mafia','town','neutral'].includes(r.team) ? r.team : 'town',
-          icon: String(r.icon || '✦'),
-          count: Math.min(30, Math.max(0, Number(r.count) || 0)),
-          desc: String(r.desc || r.description || 'دور مخصص. يحدد المضيف قدرته وقواعده.')
-        }));
-      if (clean.length) return clean;
-    }
-  } catch (e) { /* إعدادات محفوظة تالفة: نرجع للافتراضية */ }
-  return structuredClone(defaultRoles);
-}
-
-function saveRoleSettings() {
-  try { localStorage.setItem('mafia-role-settings', JSON.stringify(roles)); } catch (e) {}
-}
+let leaving = false;
 
 const configured =
   !CONFIG.SUPABASE_URL.includes('PASTE_') &&
@@ -70,14 +45,6 @@ function toast(msg) {
   setTimeout(() => t.classList.remove('show'), 2600);
 }
 
-// نفس رسالة الخطأ لا تتكرر كل تحديث؛ تظهر مرة ثم تُكتم فترة
-function toastError(msg) {
-  const now = Date.now();
-  if (msg === lastErrorToast.msg && now - lastErrorToast.at < 15000) return;
-  lastErrorToast = {msg, at: now};
-  toast(msg);
-}
-
 function token() {
   return crypto.randomUUID() + crypto.randomUUID();
 }
@@ -92,7 +59,6 @@ function clearSession() {
   poller = null;
   current = null;
   latestState = null;
-  lastErrorToast = {msg:'', at:0};
   localStorage.removeItem('mafia-session');
   show('homeScreen');
 }
@@ -106,7 +72,6 @@ function requireBackend() {
 }
 
 function renderRoles() {
-  saveRoleSettings();
   $('roleSettings').innerHTML = '';
 
   roles.forEach((r, i) => {
@@ -173,6 +138,41 @@ async function rpc(name, args) {
   const {data, error} = await db.rpc(name, args);
   if (error) throw error;
   return data;
+}
+
+async function leaveRoom() {
+  if (leaving) return;
+
+  if (!current) {
+    show('homeScreen');
+    return;
+  }
+
+  const message = current.isHost
+    ? 'أنت المضيف. إذا غادرت راح تنغلق الغرفة على الجميع. هل أنت متأكد؟'
+    : 'هل تريد مغادرة الغرفة؟';
+
+  if (!window.confirm(message)) return;
+
+  const session = current;
+  leaving = true;
+
+  try {
+    await rpc('mafia_leave_room', {
+      p_code: session.code,
+      p_token: session.token
+    });
+  } catch (e) {
+    // حتى لو فشل الاتصال، نخرج اللاعب محلياً
+    console.warn('Leave room warning:', e);
+  } finally {
+    leaving = false;
+  }
+
+  if (current === session) {
+    clearSession();
+    toast('غادرت الغرفة');
+  }
 }
 
 async function createRoom() {
@@ -247,24 +247,22 @@ async function enterGameRoom() {
 
   await refresh();
 
-  if (!current) return; // جلسة غير صالحة: refresh نظّفت وخرجت للرئيسية
+  if (!current) return;
+
   if (poller) clearInterval(poller);
   poller = setInterval(refresh, 2500);
 }
 
 async function refresh() {
   if (!current || !db) return;
-  const session = current;
 
   try {
     const state = await rpc('mafia_room_state', {
-      p_code: session.code,
-      p_token: session.token
+      p_code: current.code,
+      p_token: current.token
     });
 
-    if (current !== session) return; // غادرنا أثناء الانتظار
     latestState = state;
-    syncHostFromServer(state);
 
     if (state.status === 'lobby') {
       showIfNeeded('roomScreen');
@@ -275,32 +273,19 @@ async function refresh() {
     }
 
   } catch (e) {
-    if (current !== session) return;
     const msg = e.message || 'انقطع الاتصال بالغرفة';
-    if (/غير صالحة|غير موجودة/.test(msg)) {
-      // جلسة منتهية أو غرفة محذوفة: خروج نظيف مرة واحدة بدل خطأ متكرر
-      clearSession();
-      toast('انتهت جلستك أو لم تعد الغرفة موجودة. رجعت للصفحة الرئيسية.');
-    } else {
-      toastError(msg);
-    }
     console.error(e);
-  }
-}
 
-// المضيفية قد تنتقل إليك إذا غادر المضيف، فزامنها من السيرفر دائمًا
-function syncHostFromServer(state) {
-  if (!current || typeof state.is_host !== 'boolean') return;
-  if (state.my_player_id) current.playerId = state.my_player_id;
-  if (current.isHost === state.is_host) return;
-  current.isHost = state.is_host;
-  saveSession(current);
-  $('hostControls').classList.toggle('hidden', !current.isHost);
-  $('playerWaiting').classList.toggle('hidden', current.isHost);
-  $('hostGameControls').classList.toggle('hidden', !current.isHost);
-  if (current.isHost) {
-    renderRoles();
-    toast('صرت أنت المضيف، لأن المضيف السابق غادر الغرفة.');
+    if (
+      msg.includes('الغرفة غير موجودة') ||
+      msg.includes('جلسة اللاعب غير صالحة') ||
+      msg.includes('جلسة غير صالحة')
+    ) {
+      clearSession();
+      toast('انتهت الغرفة أو تم إغلاقها');
+    } else {
+      toast(msg);
+    }
   }
 }
 
@@ -321,8 +306,6 @@ function renderLobby(s) {
     </div>
   `).join('');
 
-  $('hostControls').classList.toggle('hidden', !current.isHost);
-  $('playerWaiting').classList.toggle('hidden', current.isHost);
   if (current.isHost) updateTotal();
 }
 
@@ -349,17 +332,13 @@ function renderGame(s) {
 
   const me = s.players.find(p => p.id === current.playerId);
   const role = me?.role;
-  // السيرفر يخبرنا بوجود دور (has_role) دون إرسال الدور نفسه قبل الكشف.
-  // توافق رجعي: قبل تشغيل SQL الجديد لا يصل has_role، فنظهر البطاقة
-  // المقلوبة لأي لاعب داخل لعبة بدأت ولم يكشف بعد، حتى يعمل الكشف
-  // مهما كان ترتيب رفع الملفات وتشغيل SQL.
-  const hasRole = me
-    ? (typeof me.has_role === 'boolean' ? me.has_role : true)
-    : false;
+  const revealed = !!me?.revealed;
+  const roleReady = revealed && role;
 
-  $('revealCard').classList.toggle('hidden', !hasRole || !!me?.revealed);
-  $('revealedRole').classList.toggle('hidden', !role || !me?.revealed);
-  $('hideCard').classList.toggle('hidden', !role || !me?.revealed);
+  // بطاقة الظهر تظهر لأي لاعب لسه ما كشف دوره (حتى لو الدور مخفي من السيرفر)
+  $('revealCard').classList.toggle('hidden', !me || revealed);
+  $('revealedRole').classList.toggle('hidden', !roleReady);
+  $('hideCard').classList.toggle('hidden', !roleReady);
 
   if (role) renderFace(role);
 
@@ -368,7 +347,7 @@ function renderGame(s) {
       <div class="host-player">
         <span>${escapeHtml(p.name)} ${p.alive ? '' : '· خارج اللعبة'}</span>
         <span>${p.role ? escapeHtml(p.role.name) : '—'}</span>
-        ${p.alive && !p.is_host && p.id !== current.playerId ? `<button data-kick="${p.id}">إخراج</button>` : ''}
+        ${p.alive ? `<button data-kick="${p.id}">إخراج</button>` : ''}
       </div>
     `).join('');
 
@@ -453,6 +432,26 @@ async function startGame() {
   }
 }
 
+async function restartGame() {
+  if (!current?.isHost) return;
+
+  if (!window.confirm('إعادة بدء اللعبة؟ راح ترجع الغرفة لمرحلة الانتظار وتنلغى الأدوار الحالية.')) {
+    return;
+  }
+
+  try {
+    await rpc('mafia_reset_game', {
+      p_code:current.code,
+      p_token:current.token
+    });
+    await refresh();
+    toast('رجعت الغرفة لمرحلة الانتظار');
+  } catch (e) {
+    toast(e.message || 'تعذر إعادة بدء اللعبة');
+    console.error(e);
+  }
+}
+
 async function setPhase(phase) {
   try {
     await rpc('mafia_set_phase', {
@@ -481,59 +480,29 @@ async function eliminate(id) {
   }
 }
 
-async function leaveRoomFlow() {
-  if (!current) { show('homeScreen'); return; }
-  const warning = current.isHost
-    ? 'متأكد بدك تغادر؟ أنت المضيف، ورح تنتقل المضيفية لأقدم لاعب باقي بالغرفة.'
-    : 'متأكد بدك تغادر الغرفة؟';
-  if (!confirm(warning)) return;
-
-  const session = current;
-  if (poller) clearInterval(poller);
-  poller = null;
-  try {
-    await rpc('mafia_leave_room', {p_code: session.code, p_token: session.token});
-  } catch (e) {
-    // إذا لم يُشغّل supabase-fix.sql بعد، نخرج محليًا على الأقل
-    console.error(e);
-  }
-  if (current === session) clearSession();
-  toast('غادرت الغرفة.');
-}
-
-async function restartGame() {
-  if (!current?.isHost) return;
-  if (!confirm('إعادة بدء اللعبة؟ رح يرجع الكل لشاشة الانتظار بنفس كود الغرفة، وتتوزع أدوار جديدة بعد ما تبدأ من جديد.')) return;
-  try {
-    await rpc('mafia_restart_game', {p_code: current.code, p_token: current.token});
-    await refresh();
-    toast('رجعت الغرفة لشاشة الانتظار. عدّل الأدوار وابدأ من جديد.');
-  } catch (e) {
-    const msg = e.message || '';
-    toast(/mafia_restart_game|function|schema cache/i.test(msg)
-      ? 'إعادة البدء تحتاج تشغيل ملف supabase-fix.sql في Supabase أولًا.'
-      : (msg || 'تعذرت إعادة بدء اللعبة'));
-    console.error(e);
-  }
-}
-
 /* BUTTON EVENTS */
 
 $('createBtn').onclick = () => show('setupScreen');
 $('joinBtn').onclick = () => show('joinScreen');
 
 document.querySelectorAll('[data-home]').forEach(b => {
-  b.onclick = () => show('homeScreen');
+  b.onclick = () => {
+    if (current) {
+      leaveRoom();
+      return;
+    }
+    show('homeScreen');
+  };
 });
 
 $('makeRoom').onclick = createRoom;
 $('enterRoom').onclick = joinRoom;
 $('startGame').onclick = startGame;
+$('restartGame').onclick = restartGame;
 $('revealCard').onclick = reveal;
 $('hideCard').onclick = hide;
-$('leaveRoom').onclick = leaveRoomFlow;
-$('leaveGame').onclick = leaveRoomFlow;
-$('restartGame').onclick = restartGame;
+$('leaveRoom').onclick = leaveRoom;
+$('leaveGame').onclick = leaveRoom;
 
 $('copyCode').onclick = () => {
   navigator.clipboard.writeText(current.code)
@@ -575,8 +544,11 @@ $('addRoleForm').onsubmit = (e) => {
 
 $('brandHome').onclick = (e) => {
   e.preventDefault();
-  if (current) leaveRoomFlow();
-  else show('homeScreen');
+  if (current) {
+    leaveRoom();
+    return;
+  }
+  show('homeScreen');
 };
 
 /* RESTORE SESSION */
