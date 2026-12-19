@@ -113,14 +113,14 @@ function renderRoles() {
 
 function updateTotal() {
   const total = roles.reduce((a, r) => a + Number(r.count || 0), 0);
-  const players = latestState?.players?.length || 0;
+  const players = latestState?.players?.filter(p => !p.is_host).length || 0;
 
   $('roleTotal').textContent = `${total} / ${players || '—'}`;
   $('startGame').disabled = !players || total !== players;
 
   $('startWarning').textContent =
     players && total !== players
-      ? `لازم مجموع البطاقات يساوي عدد اللاعبين (${players}).`
+      ? `لازم مجموع البطاقات يساوي عدد اللاعبين (${players}) بدون الحكم.`
       : '';
 }
 
@@ -294,56 +294,81 @@ function showIfNeeded(id) {
 }
 
 function renderLobby(s) {
+  const host = s.players.find(p => p.is_host);
+  const players = s.players.filter(p => !p.is_host);
+
   $('roomTitle').textContent = 'غرفة المافيا';
   $('roomStatus').textContent = 'WAITING ROOM';
   $('roomCodeDisplay').textContent = current.code;
-  $('playerCount').textContent = s.players.length;
+  $('playerCount').textContent = players.length;
 
-  $('playersList').innerHTML = s.players.map((p, i) => `
-    <div class="player-row">
-      <span><b>${i + 1}.</b> ${escapeHtml(p.name)}</span>
-      <small>${p.is_host ? 'المضيف' : 'انضم'}</small>
-    </div>
-  `).join('');
+  $('playersList').innerHTML = [
+    host
+      ? `<div class="player-row judge-row">
+           <span><b>♠</b> ${escapeHtml(host.name)}</span>
+           <small>الحكم · خارج اللعبة</small>
+         </div>`
+      : '',
+    ...players.map((p, i) => `
+      <div class="player-row">
+        <span><b>${i + 1}.</b> ${escapeHtml(p.name)}</span>
+        <small>لاعب</small>
+      </div>
+    `)
+  ].join('');
 
   if (current.isHost) updateTotal();
 }
 
 function renderGame(s) {
+  const isHost = current.isHost;
+
   $('phaseLabel').textContent =
-    s.status === 'roles' ? 'ROLE REVEAL' : s.status.toUpperCase();
+    s.status === 'roles'
+      ? (isHost ? 'JUDGE PANEL' : 'ROLE REVEAL')
+      : s.status.toUpperCase();
 
   $('phaseTitle').textContent =
-    s.status === 'roles' ? 'بطاقتك السرية' :
-    s.status === 'night' ? 'حلّ الظلام' :
-    s.status === 'day' ? 'مرحلة النهار' : 'انتهت اللعبة';
+    isHost
+      ? s.status === 'roles' ? 'لوحة الحكم' :
+        s.status === 'night' ? 'حلّ الظلام' :
+        s.status === 'day' ? 'مرحلة النهار' : 'انتهت اللعبة'
+      : s.status === 'roles' ? 'بطاقتك السرية' :
+        s.status === 'night' ? 'حلّ الظلام' :
+        s.status === 'day' ? 'مرحلة النهار' : 'انتهت اللعبة';
 
-  $('publicPhase').textContent = ({
-    roles:'تعرّف على بطاقتك السرية',
-    night:'الليل بدأ',
-    day:'حلّ النهار',
-    ended:'انتهت اللعبة'
-  })[s.status] || '';
+  $('publicPhase').textContent =
+    isHost && s.status === 'roles'
+      ? 'تم توزيع الأدوار على اللاعبين'
+      : ({
+          roles:'تعرّف على بطاقتك السرية',
+          night:'الليل بدأ',
+          day:'حلّ النهار',
+          ended:'انتهت اللعبة'
+        })[s.status] || '';
 
   $('aliveCount').textContent =
-    `${s.players.filter(p => p.alive).length} لاعب حي`;
+    `${s.players.filter(p => !p.is_host && p.alive).length} لاعب حي`;
 
-  $('hostGameControls').classList.toggle('hidden', !current.isHost);
+  $('hostGameControls').classList.toggle('hidden', !isHost);
+  $('roleArea').classList.toggle('hidden', isHost);
 
   const me = s.players.find(p => p.id === current.playerId);
-  const role = me?.role;
+  const role = isHost ? null : me?.role;
   const revealed = !!me?.revealed;
   const roleReady = revealed && role;
 
   // بطاقة الظهر تظهر لأي لاعب لسه ما كشف دوره (حتى لو الدور مخفي من السيرفر)
-  $('revealCard').classList.toggle('hidden', !me || revealed);
+  $('revealCard').classList.toggle('hidden', isHost || !me || revealed);
   $('revealedRole').classList.toggle('hidden', !roleReady);
   $('hideCard').classList.toggle('hidden', !roleReady);
 
   if (role) renderFace(role);
 
-  if (current.isHost) {
-    $('hostRoster').innerHTML = s.players.map(p => `
+  if (isHost) {
+    const gamePlayers = s.players.filter(p => !p.is_host);
+
+    $('hostRoster').innerHTML = gamePlayers.map(p => `
       <div class="host-player">
         <span>${escapeHtml(p.name)} ${p.alive ? '' : '· خارج اللعبة'}</span>
         <span>${p.role ? escapeHtml(p.role.name) : '—'}</span>
@@ -515,6 +540,22 @@ document.querySelectorAll('[data-phase]').forEach(b => {
 });
 
 $('addRole').onclick = () => $('addRoleDialog').showModal();
+$('closeRoleDialog').onclick = () => $('addRoleDialog').close();
+
+$('addRoleDialog').addEventListener('click', (e) => {
+  if (e.target !== $('addRoleDialog')) return;
+
+  const rect = $('addRoleDialog').getBoundingClientRect();
+
+  if (
+    e.clientX < rect.left ||
+    e.clientX > rect.right ||
+    e.clientY < rect.top ||
+    e.clientY > rect.bottom
+  ) {
+    $('addRoleDialog').close();
+  }
+});
 
 $('addRoleForm').onsubmit = (e) => {
   e.preventDefault();

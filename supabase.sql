@@ -157,7 +157,7 @@ begin
     raise exception 'جلسة غير صالحة';
   end if;
 
-  if (select count(*) from public.mafia_players where room_id = r.id) >= 30 then
+  if (select count(*) from public.mafia_players where room_id = r.id and not is_host) >= 30 then
     raise exception 'الغرفة ممتلئة';
   end if;
 
@@ -210,6 +210,7 @@ begin
     'alive', p.alive,
     'revealed', p.revealed,
     'role', case
+      when p.is_host then null
       when is_host_user or not p.alive or (p.id = me.id and p.revealed)
         then coalesce(ro.role, 'null'::jsonb)
       else null
@@ -271,7 +272,7 @@ begin
     raise exception 'إعدادات الأدوار غير صالحة';
   end if;
 
-  select count(*) into n from public.mafia_players where room_id = r.id;
+  select count(*) into n from public.mafia_players where room_id = r.id and not is_host;
 
   if n < 1 then
     raise exception 'لا يوجد لاعبون في الغرفة';
@@ -306,7 +307,7 @@ begin
   idx := 1;
   for p in
     select * from public.mafia_players
-    where room_id = r.id
+    where room_id = r.id and not is_host
     order by joined_at, id
   loop
     insert into public.mafia_roles (player_id, room_id, role)
@@ -446,7 +447,7 @@ begin
 
   update public.mafia_players
   set alive = false, revealed = true
-  where id = p_player_id and room_id = r.id;
+  where id = p_player_id and room_id = r.id and not is_host;
 
   if not found then
     raise exception 'اللاعب غير موجود';
